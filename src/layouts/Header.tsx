@@ -1,20 +1,21 @@
 import React from "react";
 import { Link, NavLink } from "react-router-dom";
 import { Badge } from "../components/ui/Badge";
+import { Logo } from "../components/ui/Logo";
+import { UserAvatar } from "../components/ui/UserAvatar";
+import { useAuth } from "../features/auth/hooks/useAuth";
 import styles from "./Header.module.css";
 
 export const Header: React.FC = () => {
+  const { user, isAuthenticated, logout, openAuthModal } = useAuth();
+
   return (
     <header className={styles.header}>
       <div className={styles.inner}>
         {/* Brand & Logo */}
         <div className={styles.brand}>
           <Link to="/" className={styles.logoLink}>
-            <img
-              src="https://lh3.googleusercontent.com/aida/AEtjO1WIzBQkPNS1kbD22rUDUpG1rIhjc8k4UnCathTz-85RbcD_vpQlQBzmBrsuvKgGi4gi5KTlHZ7Ii8DYZ0P0NxhhqmrIaMBVo8aplY_nKLjuKyMhVPmjsBxQEHSp9FopAA8d1BjkRAsyOuaL2ZQWmqB0Z4ddPBzPLgL6l684iYDl8HvS4ls2db6x6SqEClLXBncFNbaFRDTaxAFUgvbVdBnXRpY-xpVSCmfT0UxVLvM2hXWay7VClVvDRJk"
-              alt="МайстерДім"
-              className={styles.logoImage}
-            />
+            <Logo size="sm" />
             <span className={styles.brandTitle}>МайстерДім</span>
           </Link>
           <Badge variant="pro">PRO</Badge>
@@ -64,20 +65,46 @@ export const Header: React.FC = () => {
             <span>0 800 33-40-50</span>
           </a>
 
-          <Link to="/auth" className={styles.userProfile} title="Особистий кабінет">
-            <div className={styles.avatarWrapper}>
-              <img
-                src="https://lh3.googleusercontent.com/aida/AEtjO1Xvsc_93oFqSnauAp5IVQNZ060MQM2fk7ENYui9h9Doqrms9Q1An_AyUnNX0QafrbPqs3xDSqOHbxhZkumc8EZlidbsxNBitNlvTQX45B5nelOhjI2EAFDQzMWtUMO-XsLjhimgdCEMoMR2EudWXzn8o89qqYMAXS_XWChKLqJrK57sibKH_TKMEd9j7p2KEitcWNexrWHyL-5xO7PYqqX11JnqaoWxaz679trS2V-jOx4YQJoRKk8q0mU"
-                alt="Профіль"
-                className={styles.avatar}
-              />
-              <span className={styles.onlineIndicator} />
-            </div>
-            <div className={styles.userInfo}>
-              <span className={styles.userName}>Олександр</span>
-              <span className={styles.userCity}>Київ</span>
-            </div>
-          </Link>
+          {isAuthenticated && user ? (
+            <>
+              <Link to="/auth" className={styles.userProfile} title="Особистий кабінет">
+                <UserAvatar src={user.avatarUrl} alt={user.name} size="sm" showOnline />
+                <div className={styles.userInfo}>
+                  <span className={styles.userName}>{user.name}</span>
+                  <span className={styles.userCity}>{user.city || "Ужгород"}</span>
+                </div>
+              </Link>
+              <button
+                type="button"
+                onClick={logout}
+                className={styles.logoutBtn}
+                title="Вийти з акаунту"
+                aria-label="Вийти"
+              >
+                <span className="material-symbols-outlined" style={{ fontSize: "16px" }}>
+                  logout
+                </span>
+                <span className={styles.logoutText}>Вийти</span>
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => openAuthModal("login")}
+                className={styles.loginBtn}
+                id="header-login-btn"
+              >
+                <span className="material-symbols-outlined" style={{ fontSize: "16px" }}>
+                  login
+                </span>
+                <span>Увійти</span>
+              </button>
+              <Link to="/auth" className={styles.userProfile} title="Особистий кабінет">
+                <UserAvatar size="sm" showOnline={false} alt="Особистий кабінет" />
+              </Link>
+            </>
+          )}
         </div>
       </div>
     </header>
