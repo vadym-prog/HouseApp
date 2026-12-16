@@ -23,7 +23,8 @@ dist-ssr
 *.sln
 *.sw?
 
-# Cypress artifacts & cache
+# Cypress & Vitest coverage artifacts
 cypress/videos
 cypress/screenshots
+coverage
 .eslintcache

@@ -1,40 +1,119 @@
 [
   {
-    "id": "bk_20260428_01",
-    "userId": "usr_demo_1001",
+    "id": "bk_1796846295226_6718",
+    "userId": "usr_1796846253523_otrvt",
+    "masterId": null,
+    "masterName": null,
+    "category": "plumbing",
+    "specialty": "plumbing",
     "status": "pending",
-    "createdAt": "2026-04-28T09:30:00.000Z",
+    "createdAt": "2026-12-09T19:58:15.226Z",
+    "data": {
+      "clientName": "Іван Тест",
+      "phone": "+380 50 102 69 00",
+      "serviceId": "plumbing-works",
+      "serviceName": "Сантехнічні роботи",
+      "category": "plumbing",
+      "date": "2026-12-20",
+      "timeSlot": "15:00 - 18:00",
+      "address": "м. Ужгород, вул. Українська, буд. 15",
+      "structuredAddress": {
+        "city": "Ужгород",
+        "street": "Українська",
+        "house": "15",
+        "apartment": ""
+      },
+      "description": "Допоможіть",
+      "contactMethod": "phone"
+    },
+    "message": "Заявку успішно прийнято диспетчером"
+  },
+  {
+    "id": "bk_20261209_01",
+    "userId": "usr_demo_1001",
+    "masterId": null,
+    "masterName": null,
+    "category": "plumbing",
+    "specialty": "plumbing",
+    "status": "pending",
+    "createdAt": "2026-12-09T09:30:00.000Z",
+    "data": {
+      "clientName": "Олександр Коваль",
+      "phone": "+380 67 123 45 67",
+      "serviceId": "plumbing-works",
+      "serviceName": "Сантехнічні роботи",
+      "category": "plumbing",
+      "date": "2026-12-10",
+      "timeSlot": "09:00 - 12:00",
+      "address": "м. Ужгород, вул. Собранецька, буд. 14, кв. 25",
+      "structuredAddress": {
+        "city": "Ужгород",
+        "street": "Собранецька",
+        "house": "14",
+        "apartment": "25"
+      },
+      "description": "Підтікає змішувач на кухні, потрібна заміна картриджа",
+      "contactMethod": "phone"
+    },
+    "message": "Заявку прийнято диспетчером"
+  },
+  {
+    "id": "bk_20261208_02",
+    "userId": "usr_demo_1001",
+    "masterId": "usr_master_2002",
+    "masterName": "Василь Мельник",
+    "category": "lawn",
+    "specialty": "lawn",
+    "status": "in_progress",
+    "createdAt": "2026-12-08T14:15:00.000Z",
+    "acceptedAt": "2026-12-08T14:25:00.000Z",
     "data": {
       "clientName": "Олександр Коваль",
       "phone": "+380 67 123 45 67",
       "serviceId": "lawn-mowing",
-      "serviceName": "Покіс газону та аерація",
+      "serviceName": "Покіс газону та трави",
       "category": "lawn",
-      "date": "2026-04-28",
-      "timeSlot": "09:00 - 12:00",
-      "address": "вул. Садова, 14",
-      "description": "850 ₴",
-      "contactMethod": "phone"
+      "date": "2026-12-11",
+      "timeSlot": "12:00 - 15:00",
+      "address": "м. Київ, вул. Садова, буд. 14",
+      "structuredAddress": {
+        "city": "Київ",
+        "street": "Садова",
+        "house": "14",
+        "apartment": ""
+      },
+      "description": "Покіс газону 6 соток та вивіз трави",
+      "contactMethod": "telegram"
     },
-    "message": "Заявку прийнято"
+    "message": "Майстер виїхав на об'єкт"
   },
   {
-    "id": "bk_20260412_02",
+    "id": "bk_20261205_03",
     "userId": "usr_demo_1001",
-    "status": "completed",
-    "createdAt": "2026-04-12T14:15:00.000Z",
+    "masterId": null,
+    "masterName": null,
+    "category": "electric",
+    "specialty": "electric",
+    "status": "pending",
+    "createdAt": "2026-12-05T11:00:00.000Z",
     "data": {
       "clientName": "Олександр Коваль",
       "phone": "+380 67 123 45 67",
-      "serviceId": "tree-trimming",
-      "serviceName": "Обрізка дерев та формування крон",
-      "category": "garden",
-      "date": "2026-04-12",
-      "timeSlot": "12:00 - 15:00",
-      "address": "вул. Садова, 14",
-      "description": "550 ₴",
+      "serviceId": "electric-installation",
+      "serviceName": "Монтаж та ремонт електрики",
+      "category": "electric",
+      "date": "2026-12-12",
+      "timeSlot": "15:00 - 18:00",
+      "address": "м. Ужгород, вул. Собранецька, буд. 14, кв. 25",
+      "structuredAddress": {
+        "city": "Ужгород",
+        "street": "Собранецька",
+        "house": "14",
+        "apartment": "25"
+      },
+      "description": "Потрібно встановити 3 розетки та підключити люстру у вітальні",
       "contactMethod": "phone"
     },
-    "message": "Роботу успішно виконано"
+    "message": "Заявку прийнято диспетчером"
   }
 ]
