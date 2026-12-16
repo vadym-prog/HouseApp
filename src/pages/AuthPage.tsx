@@ -7,20 +7,20 @@ import { Select } from "../components/ui/Select";
 import { Badge } from "../components/ui/Badge";
 import { UserAvatar } from "../components/ui/UserAvatar";
 import { useAuth } from "../features/auth/hooks/useAuth";
-import { getStoredBookings, API_BASE_URL, getAuthHeaders } from "../config/api";
+import { getStoredBookings, API_BASE_URL, getAuthHeaders, STORAGE_KEYS } from "../config/api";
+import { SERVICE_CATEGORY_OPTIONS, getCategoryLabel } from "../features/services/data/categories";
+import {
+  isValidGmail,
+  GMAIL_ERROR_MESSAGE,
+  formatAddress,
+  type StructuredAddress,
+} from "../utils/validation";
 import type { BookingResponse } from "../features/booking/hooks/useCreateBooking";
 import type { User, UserRole } from "../features/auth/types";
 import styles from "./AuthPage.module.css";
 
 type AuthMode = "login" | "register";
-
-const SPECIALIZATION_OPTIONS = [
-  { value: "plumbing", label: "Сантехніка та водопостачання" },
-  { value: "electric", label: "Електрика та освітлення" },
-  { value: "lawn", label: "Догляд за газоном та садом" },
-  { value: "furniture", label: "Збирання та ремонт меблів" },
-  { value: "repair", label: "Універсальний дрібний ремонт" },
-];
+type MasterFilterScope = "specialty" | "all";
 
 const EXPERIENCE_OPTIONS = [
   { value: "1-3", label: "1–3 роки" },
@@ -41,14 +41,37 @@ const ProfileView: React.FC<ProfileViewProps> = ({
   onLogout,
   isLoading,
 }) => {
+  const isMaster = user.role === "master";
+
   const [editName, setEditName] = useState(user.name);
   const [editPhone, setEditPhone] = useState(user.phone || "");
-  const [editCity, setEditCity] = useState(user.city || "Київ");
-  const [addresses, setAddresses] = useState<string[]>(
-    user.addresses && user.addresses.length > 0 ? user.addresses : ["вул. Садова, 14"]
+  const [editCity, setEditCity] = useState(user.city || "Ужгород");
+  const [editSpecialization, setEditSpecialization] = useState(
+    user.specialization || SERVICE_CATEGORY_OPTIONS[0].value
   );
-  const [newAddressText, setNewAddressText] = useState("");
+  const [editExperience, setEditExperience] = useState(user.experience || "1-3");
+
+  // Client structured addresses
+  const initialStructuredList: StructuredAddress[] =
+    user.structuredAddresses && user.structuredAddresses.length > 0
+      ? user.structuredAddresses
+      : user.structuredAddress
+        ? [user.structuredAddress]
+        : [];
+
+  const [structuredAddresses, setStructuredAddresses] =
+    useState<StructuredAddress[]>(initialStructuredList);
   const [isAddingAddress, setIsAddingAddress] = useState(false);
+  const [newCity, setNewCity] = useState(user.city || "Ужгород");
+  const [newStreet, setNewStreet] = useState("");
+  const [newHouse, setNewHouse] = useState("");
+  const [newApartment, setNewApartment] = useState("");
+  const [addressError, setAddressError] = useState<string | null>(null);
+
+  // Master filter tab
+  const [masterScope, setMasterScope] = useState<MasterFilterScope>("specialty");
+  const [acceptingId, setAcceptingId] = useState<string | null>(null);
+
   const [profileSuccessMsg, setProfileSuccessMsg] = useState<string | null>(null);
   const [bookingsList, setBookingsList] = useState<BookingResponse[]>([]);
 
@@ -69,12 +92,12 @@ const ProfileView: React.FC<ProfileViewProps> = ({
           }
         }
       } catch {
-        // Fallback to localStorage
-      }
-
-      const stored = getStoredBookings<BookingResponse>();
-      if (isMounted) {
-        setBookingsList(stored);
+        // Fallback to localStorage only when backend is unreachable
+        const stored = getStoredBookings<BookingResponse>();
+        const scoped = isMaster ? stored : stored.filter((b) => b.userId === user.id);
+        if (isMounted) {
+          setBookingsList(scoped);
+        }
       }
     };
 
@@ -83,7 +106,7 @@ const ProfileView: React.FC<ProfileViewProps> = ({
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [user.id, isMaster]);
 
   const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -126,32 +149,141 @@ const ProfileView: React.FC<ProfileViewProps> = ({
   };
 
   const handleSaveProfile = async () => {
-    const success = await onUpdateProfile({
-      name: editName.trim() || user.name,
-      phone: editPhone.trim() || user.phone,
-      city: editCity.trim() || user.city,
-      addresses,
-    });
+    const payload: Partial<User> = isMaster
+      ? {
+          name: editName.trim() || user.name,
+          phone: editPhone.trim() || user.phone,
+          city: editCity.trim() || user.city,
+          specialization: editSpecialization,
+          experience: editExperience,
+        }
+      : {
+          name: editName.trim() || user.name,
+          phone: editPhone.trim() || user.phone,
+          city: structuredAddresses[0]?.city || editCity.trim() || user.city,
+          structuredAddresses,
+          structuredAddress: structuredAddresses[0] || null,
+          formattedAddress: structuredAddresses[0] ? formatAddress(structuredAddresses[0]) : "",
+          addresses: structuredAddresses.map((a) => formatAddress(a)).filter(Boolean),
+        };
 
+    const success = await onUpdateProfile(payload);
     if (success) {
       setProfileSuccessMsg("Зміни успішно збережено!");
       setTimeout(() => setProfileSuccessMsg(null), 3000);
     }
   };
 
-  const handleAddAddress = () => {
-    if (!newAddressText.trim()) return;
-    const updated = [...addresses, newAddressText.trim()];
-    setAddresses(updated);
-    setNewAddressText("");
+  const handleAddStructuredAddress = () => {
+    if (!newCity.trim() || !newStreet.trim() || !newHouse.trim()) {
+      setAddressError("Вкажіть місто, вулицю та номер будинку");
+      return;
+    }
+
+    setAddressError(null);
+    const nextEntry: StructuredAddress = {
+      city: newCity.trim(),
+      street: newStreet.trim(),
+      house: newHouse.trim(),
+      ...(newApartment.trim() ? { apartment: newApartment.trim() } : {}),
+    };
+
+    const updatedList = [...structuredAddresses, nextEntry];
+    setStructuredAddresses(updatedList);
+    setNewStreet("");
+    setNewHouse("");
+    setNewApartment("");
     setIsAddingAddress(false);
-    onUpdateProfile({ addresses: updated });
+
+    onUpdateProfile({
+      city: updatedList[0].city,
+      structuredAddresses: updatedList,
+      structuredAddress: updatedList[0],
+      formattedAddress: formatAddress(updatedList[0]),
+      addresses: updatedList.map((a) => formatAddress(a)).filter(Boolean),
+    });
   };
 
   const handleDeleteAddress = (index: number) => {
-    const updated = addresses.filter((_, i) => i !== index);
-    setAddresses(updated);
-    onUpdateProfile({ addresses: updated });
+    const updatedList = structuredAddresses.filter((_, i) => i !== index);
+    setStructuredAddresses(updatedList);
+    onUpdateProfile({
+      structuredAddresses: updatedList,
+      structuredAddress: updatedList[0] || null,
+      formattedAddress: updatedList[0] ? formatAddress(updatedList[0]) : "",
+      addresses: updatedList.map((a) => formatAddress(a)).filter(Boolean),
+    });
+  };
+
+  const handleAcceptBooking = async (bookingId: string) => {
+    setAcceptingId(bookingId);
+    try {
+      const res = await fetch(`${API_BASE_URL}/bookings/${bookingId}/accept`, {
+        method: "PATCH",
+        headers: getAuthHeaders(),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        const updatedBooking: BookingResponse = data.booking;
+        setBookingsList((prev) => prev.map((b) => (b.id === bookingId ? updatedBooking : b)));
+        setProfileSuccessMsg("Заявку прийнято в роботу!");
+        setTimeout(() => setProfileSuccessMsg(null), 3000);
+        return;
+      }
+    } catch {
+      // Offline fallback
+      const stored = getStoredBookings<BookingResponse>();
+      const updated = stored.map((b) =>
+        b.id === bookingId
+          ? {
+              ...b,
+              status: "in_progress" as const,
+              masterId: user.id,
+              masterName: user.name,
+            }
+          : b
+      );
+      localStorage.setItem(STORAGE_KEYS.BOOKINGS, JSON.stringify(updated));
+      setBookingsList((prev) =>
+        prev.map((b) =>
+          b.id === bookingId
+            ? {
+                ...b,
+                status: "in_progress",
+                masterId: user.id,
+                masterName: user.name,
+              }
+            : b
+        )
+      );
+    } finally {
+      setAcceptingId(null);
+    }
+  };
+
+  // Bookings shown to Master based on filter tab
+  const displayedMasterBookings =
+    masterScope === "specialty"
+      ? bookingsList.filter((b) => {
+          const cat = b.category || b.specialty || b.data?.category;
+          return cat === editSpecialization;
+        })
+      : bookingsList;
+
+  const masterAcceptedCount = bookingsList.filter((b) => b.masterId === user.id).length;
+
+  const getStatusLabel = (status: BookingResponse["status"]) => {
+    switch (status) {
+      case "in_progress":
+        return "В роботі";
+      case "completed":
+        return "Виконано ✓";
+      case "cancelled":
+        return "Скасовано";
+      default:
+        return isMaster ? "Нова заявка" : "В обробці";
+    }
   };
 
   return (
@@ -169,7 +301,7 @@ const ProfileView: React.FC<ProfileViewProps> = ({
                 fontWeight: 600,
               }}
             >
-              Кабінет замовника
+              {isMaster ? "Кабінет майстра" : "Кабінет замовника"}
             </span>
             <span className={styles.onlineBadge}>
               <span className={styles.onlinePulseDot} />
@@ -178,16 +310,20 @@ const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
           <h1 className={styles.pageTitle}>Мій профіль</h1>
           <p className={styles.pageSubtitle}>
-            Керування обліковим записом, адресами та історією робіт
+            {isMaster
+              ? "Керування профілем спеціаліста та прийом клієнтських заявок"
+              : "Керування обліковим записом, адресами та історією робіт"}
           </p>
         </div>
 
-        <Link to="/booking" className={styles.newOrderBtn}>
-          <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
-            add_task
-          </span>
-          <span>Нове замовлення</span>
-        </Link>
+        {!isMaster && (
+          <Link to="/booking" className={styles.newOrderBtn}>
+            <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
+              add_task
+            </span>
+            <span>Нове замовлення</span>
+          </Link>
+        )}
       </div>
 
       {profileSuccessMsg && (
@@ -208,7 +344,7 @@ const ProfileView: React.FC<ProfileViewProps> = ({
       />
 
       <div className={styles.profileGrid}>
-        {/* LEFT COLUMN: Identity & Guarantee */}
+        {/* LEFT COLUMN: Identity & Role Settings */}
         <div className={styles.leftCol}>
           <div className={styles.identityCard}>
             <div className={styles.avatarSection}>
@@ -239,7 +375,11 @@ const ProfileView: React.FC<ProfileViewProps> = ({
                     aria-label="Ім'я користувача"
                   />
                 </div>
-                <span className={styles.userLocation}>{editCity} • Реєстрація: 2026</span>
+                <span className={styles.userLocation}>
+                  {isMaster
+                    ? `${getCategoryLabel(editSpecialization)} • ${editCity}`
+                    : `${structuredAddresses[0] ? formatAddress(structuredAddresses[0]) : editCity}`}
+                </span>
                 <div className={styles.badgesRow}>
                   <Badge variant="emerald">
                     <span
@@ -250,8 +390,8 @@ const ProfileView: React.FC<ProfileViewProps> = ({
                     </span>
                     Перевірено
                   </Badge>
-                  <Badge variant={user.role === "master" ? "amber" : "pro"}>
-                    {user.role === "master" ? "МАЙСТЕР PRO" : "КЛІЄНТ PRO"}
+                  <Badge variant={isMaster ? "amber" : "pro"}>
+                    {isMaster ? "МАЙСТЕР PRO" : "КЛІЄНТ PRO"}
                   </Badge>
                 </div>
               </div>
@@ -306,44 +446,99 @@ const ProfileView: React.FC<ProfileViewProps> = ({
                     color: "var(--color-neutral-500)",
                   }}
                 >
-                  Основний
+                  Gmail
                 </span>
               </div>
 
-              <div className={styles.contactField}>
-                <div className={styles.contactFieldLeft}>
-                  <div className={styles.fieldIcon}>
-                    <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
-                      location_on
-                    </span>
+              {isMaster ? (
+                <>
+                  <Select
+                    label="Спеціальність / профіль робіт"
+                    options={[...SERVICE_CATEGORY_OPTIONS]}
+                    value={editSpecialization}
+                    onChange={(e) => setEditSpecialization(e.target.value)}
+                  />
+                  <Select
+                    label="Досвід роботи"
+                    options={EXPERIENCE_OPTIONS}
+                    value={editExperience}
+                    onChange={(e) => setEditExperience(e.target.value)}
+                  />
+                  <div className={styles.contactField}>
+                    <div className={styles.contactFieldLeft}>
+                      <div className={styles.fieldIcon}>
+                        <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
+                          location_city
+                        </span>
+                      </div>
+                      <div className={styles.fieldContent}>
+                        <span className={styles.fieldLabel}>Місто роботи</span>
+                        <input
+                          type="text"
+                          value={editCity}
+                          onChange={(e) => setEditCity(e.target.value)}
+                          placeholder="Ужгород, Київ..."
+                          className={styles.fieldInput}
+                        />
+                      </div>
+                    </div>
                   </div>
-                  <div className={styles.fieldContent}>
-                    <span className={styles.fieldLabel}>Місто</span>
-                    <input
-                      type="text"
-                      value={editCity}
-                      onChange={(e) => setEditCity(e.target.value)}
-                      placeholder="Київ, Ужгород..."
-                      className={styles.fieldInput}
-                    />
+                </>
+              ) : (
+                <div className={styles.contactField}>
+                  <div className={styles.contactFieldLeft}>
+                    <div className={styles.fieldIcon}>
+                      <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
+                        location_on
+                      </span>
+                    </div>
+                    <div className={styles.fieldContent}>
+                      <span className={styles.fieldLabel}>Основне місто</span>
+                      <input
+                        type="text"
+                        value={editCity}
+                        onChange={(e) => setEditCity(e.target.value)}
+                        placeholder="Ужгород, Київ..."
+                        className={styles.fieldInput}
+                      />
+                    </div>
                   </div>
                 </div>
-              </div>
+              )}
             </div>
 
             <div className={styles.statsGrid}>
-              <div className={styles.statCard}>
-                <span className={styles.statValue}>{bookingsList.length}</span>
-                <span className={styles.statLabel}>замовлень</span>
-              </div>
-              <div className={styles.statCard}>
-                <span className={styles.statValue}>{addresses.length}</span>
-                <span className={styles.statLabel}>адреси</span>
-              </div>
-              <div className={styles.statCard}>
-                <span className={`${styles.statValue} ${styles.statValueEmerald}`}>100%</span>
-                <span className={styles.statLabel}>захист робіт</span>
-              </div>
+              {isMaster ? (
+                <>
+                  <div className={styles.statCard}>
+                    <span className={styles.statValue}>{masterAcceptedCount}</span>
+                    <span className={styles.statLabel}>прийнято вами</span>
+                  </div>
+                  <div className={styles.statCard}>
+                    <span className={styles.statValue}>{bookingsList.length}</span>
+                    <span className={styles.statLabel}>усього заявок</span>
+                  </div>
+                  <div className={styles.statCard}>
+                    <span className={`${styles.statValue} ${styles.statValueEmerald}`}>4.95</span>
+                    <span className={styles.statLabel}>рейтинг</span>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className={styles.statCard}>
+                    <span className={styles.statValue}>{bookingsList.length}</span>
+                    <span className={styles.statLabel}>замовлень</span>
+                  </div>
+                  <div className={styles.statCard}>
+                    <span className={styles.statValue}>{structuredAddresses.length}</span>
+                    <span className={styles.statLabel}>адреси</span>
+                  </div>
+                  <div className={styles.statCard}>
+                    <span className={`${styles.statValue} ${styles.statValueEmerald}`}>100%</span>
+                    <span className={styles.statLabel}>захист робіт</span>
+                  </div>
+                </>
+              )}
             </div>
 
             <div className={styles.profileActionRow}>
@@ -382,85 +577,145 @@ const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
         </div>
 
-        {/* RIGHT COLUMN: Addresses & Bookings */}
+        {/* RIGHT COLUMN: Client Addresses & Orders OR Master Incoming Requests */}
         <div className={styles.rightCol}>
-          <div className={styles.sectionCard}>
-            <div className={styles.sectionHeader}>
-              <div className={styles.sectionHeaderLeft}>
-                <span className={`material-symbols-outlined ${styles.sectionIcon}`}>home_pin</span>
-                <h2 className={styles.sectionTitle}>Збережені адреси</h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsAddingAddress(!isAddingAddress)}
-                className={styles.addAddressBtn}
-              >
-                <span className="material-symbols-outlined" style={{ fontSize: "16px" }}>
-                  {isAddingAddress ? "close" : "add_circle"}
-                </span>
-                <span>{isAddingAddress ? "Скасувати" : "Додати адресу"}</span>
-              </button>
-            </div>
-
-            {isAddingAddress && (
-              <div className={styles.addressInputRow}>
-                <Input
-                  placeholder="Введіть нову адресу (наприклад: вул. Садова, 14, кв. 5)"
-                  value={newAddressText}
-                  onChange={(e) => setNewAddressText(e.target.value)}
-                />
-                <Button type="button" size="sm" onClick={handleAddAddress}>
-                  Додати
-                </Button>
-              </div>
-            )}
-
-            <div className={styles.addressList}>
-              {addresses.length === 0 ? (
-                <div className={styles.emptyState}>
-                  <span className={`material-symbols-outlined ${styles.emptyIcon}`}>
-                    location_off
+          {!isMaster && (
+            <div className={styles.sectionCard}>
+              <div className={styles.sectionHeader}>
+                <div className={styles.sectionHeaderLeft}>
+                  <span className={`material-symbols-outlined ${styles.sectionIcon}`}>
+                    home_pin
                   </span>
-                  <span>Немає збережених адрес</span>
+                  <h2 className={styles.sectionTitle}>Збережені адреси</h2>
                 </div>
-              ) : (
-                addresses.map((addr, idx) => (
-                  <div key={idx} className={styles.addressItem}>
-                    <div className={styles.addressItemLeft}>
-                      <div className={styles.addressHomeIcon}>
-                        <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
-                          villa
-                        </span>
-                      </div>
-                      <div>
-                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                          <span className={styles.addressText}>{addr}</span>
-                          <Badge variant="neutral">Дім</Badge>
-                        </div>
-                        <span className={styles.addressSub}>{editCity}, приватне житло</span>
-                      </div>
-                    </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAddingAddress(!isAddingAddress);
+                    setAddressError(null);
+                  }}
+                  className={styles.addAddressBtn}
+                >
+                  <span className="material-symbols-outlined" style={{ fontSize: "16px" }}>
+                    {isAddingAddress ? "close" : "add_circle"}
+                  </span>
+                  <span>{isAddingAddress ? "Скасувати" : "Додати адресу"}</span>
+                </button>
+              </div>
 
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      {idx === 0 && <span className={styles.fieldBadge}>Основна</span>}
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteAddress(idx)}
-                        className={styles.deleteAddressBtn}
-                        title="Видалити адресу"
-                        aria-label={`Видалити адресу ${addr}`}
-                      >
-                        <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
-                          delete
-                        </span>
-                      </button>
-                    </div>
+              {isAddingAddress && (
+                <div className={styles.addressInputRow}>
+                  <div className={styles.addressGridTwo}>
+                    <Input
+                      label="Місто / Населений пункт"
+                      placeholder="Ужгород"
+                      value={newCity}
+                      onChange={(e) => setNewCity(e.target.value)}
+                    />
+                    <Input
+                      label="Вулиця"
+                      placeholder="Собранецька"
+                      value={newStreet}
+                      onChange={(e) => setNewStreet(e.target.value)}
+                    />
+                    <Input
+                      label="Будинок"
+                      placeholder="14"
+                      value={newHouse}
+                      onChange={(e) => setNewHouse(e.target.value)}
+                    />
+                    <Input
+                      label="Квартира / Під’їзд (необов’язково)"
+                      placeholder="25"
+                      value={newApartment}
+                      onChange={(e) => setNewApartment(e.target.value)}
+                    />
                   </div>
-                ))
+                  {(newCity || newStreet || newHouse) && (
+                    <div style={{ fontSize: "12px", color: "var(--color-neutral-600)" }}>
+                      Попередній перегляд:{" "}
+                      <strong>
+                        {formatAddress({
+                          city: newCity,
+                          street: newStreet,
+                          house: newHouse,
+                          apartment: newApartment,
+                        })}
+                      </strong>
+                    </div>
+                  )}
+                  {addressError && (
+                    <div style={{ fontSize: "12px", color: "#dc2626" }}>{addressError}</div>
+                  )}
+                  <div style={{ display: "flex", justifyContent: "flex-end" }}>
+                    <Button type="button" size="sm" onClick={handleAddStructuredAddress}>
+                      Зберегти адресу
+                    </Button>
+                  </div>
+                </div>
               )}
-            </div>
-          </div>
 
+              <div className={styles.addressList}>
+                {structuredAddresses.length === 0 ? (
+                  <div className={styles.emptyState}>
+                    <span className={`material-symbols-outlined ${styles.emptyIcon}`}>
+                      location_off
+                    </span>
+                    <span>Немає збережених адрес. Додайте адресу для швидкого замовлення.</span>
+                  </div>
+                ) : (
+                  structuredAddresses.map((addrObj, idx) => {
+                    const formatted = formatAddress(addrObj);
+                    return (
+                      <div key={idx} className={styles.addressItem}>
+                        <div className={styles.addressItemLeft}>
+                          <div className={styles.addressHomeIcon}>
+                            <span
+                              className="material-symbols-outlined"
+                              style={{ fontSize: "18px" }}
+                            >
+                              villa
+                            </span>
+                          </div>
+                          <div>
+                            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                              <span className={styles.addressText}>{formatted}</span>
+                              <Badge variant="neutral">
+                                {addrObj.apartment ? "Квартира" : "Будинок"}
+                              </Badge>
+                            </div>
+                            <span className={styles.addressSub}>
+                              Використовується при оформленні виклику
+                            </span>
+                          </div>
+                        </div>
+
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                          {idx === 0 && <span className={styles.fieldBadge}>Основна</span>}
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteAddress(idx)}
+                            className={styles.deleteAddressBtn}
+                            title="Видалити адресу"
+                            aria-label={`Видалити адресу ${formatted}`}
+                          >
+                            <span
+                              className="material-symbols-outlined"
+                              style={{ fontSize: "18px" }}
+                            >
+                              delete
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Orders / Master Requests Section */}
           <div className={styles.sectionCard}>
             <div className={styles.sectionHeader}>
               <div className={styles.sectionHeaderLeft}>
@@ -468,9 +723,11 @@ const ProfileView: React.FC<ProfileViewProps> = ({
                   className={`material-symbols-outlined ${styles.sectionIcon}`}
                   style={{ color: "var(--color-accent-emerald)" }}
                 >
-                  receipt_long
+                  {isMaster ? "assignment" : "receipt_long"}
                 </span>
-                <h2 className={styles.sectionTitle}>Історія замовлень та квитанції</h2>
+                <h2 className={styles.sectionTitle}>
+                  {isMaster ? "Вхідні заявки від клієнтів" : "Історія замовлень та квитанції"}
+                </h2>
               </div>
               <span
                 style={{
@@ -479,75 +736,168 @@ const ProfileView: React.FC<ProfileViewProps> = ({
                   color: "var(--color-neutral-500)",
                 }}
               >
-                Всього: {bookingsList.length}
+                Всього: {isMaster ? displayedMasterBookings.length : bookingsList.length}
               </span>
             </div>
 
+            {isMaster && (
+              <div className={styles.masterFilterTabs} role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={masterScope === "specialty"}
+                  onClick={() => setMasterScope("specialty")}
+                  className={`${styles.masterFilterTab} ${
+                    masterScope === "specialty" ? styles.masterFilterTabActive : ""
+                  }`}
+                >
+                  За моєю спеціальністю ({getCategoryLabel(editSpecialization)})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={masterScope === "all"}
+                  onClick={() => setMasterScope("all")}
+                  className={`${styles.masterFilterTab} ${
+                    masterScope === "all" ? styles.masterFilterTabActive : ""
+                  }`}
+                >
+                  Усі заявки ({bookingsList.length})
+                </button>
+              </div>
+            )}
+
             <div className={styles.ordersList}>
-              {bookingsList.length === 0 ? (
+              {(isMaster ? displayedMasterBookings : bookingsList).length === 0 ? (
                 <div className={styles.emptyState}>
                   <span className={`material-symbols-outlined ${styles.emptyIcon}`}>
                     history_toggle_drop
                   </span>
-                  <p>У вас ще немає оформлених заявок</p>
-                  <Link to="/booking" style={{ textDecoration: "none" }}>
-                    <Button size="sm" icon="add">
-                      Оформити перше замовлення
-                    </Button>
-                  </Link>
+                  <p>
+                    {isMaster
+                      ? "Наразі немає заявок у цій категорії"
+                      : "У вас поки немає замовлень"}
+                  </p>
+                  {!isMaster && (
+                    <Link to="/booking" style={{ textDecoration: "none" }}>
+                      <Button size="sm" icon="add">
+                        Оформити перше замовлення
+                      </Button>
+                    </Link>
+                  )}
                 </div>
               ) : (
-                bookingsList.map((bk) => (
-                  <div key={bk.id} className={styles.orderItem}>
-                    <div className={styles.orderItemLeft}>
-                      <div className={styles.orderIcon}>
-                        <span className="material-symbols-outlined" style={{ fontSize: "20px" }}>
-                          handyman
-                        </span>
-                      </div>
-                      <div>
-                        <div className={styles.orderTitle}>
-                          {bk.data.serviceName ||
-                            (bk.data.category ? `Послуга (${bk.data.category})` : "Виклик майстра")}
-                        </div>
-                        <div className={styles.orderMeta}>
-                          №{bk.id} • {new Date(bk.createdAt).toLocaleDateString("uk-UA")}{" "}
-                          {bk.data.address ? `• ${bk.data.address}` : ""}
-                        </div>
-                      </div>
-                    </div>
+                (isMaster ? displayedMasterBookings : bookingsList).map((bk) => {
+                  const categoryKey = bk.category || bk.specialty || bk.data?.category;
+                  const isAcceptedByMe = bk.masterId === user.id;
 
-                    <div className={styles.orderItemRight}>
-                      <span className={styles.orderPrice}>
-                        {bk.data.description?.includes("грн") ? bk.data.description : "За тарифом"}
-                      </span>
-                      <span
-                        className={`${styles.statusPill} ${
-                          bk.status === "pending" ? styles.statusPillPending : ""
-                        }`}
-                      >
-                        {bk.status === "pending" ? "В обробці" : "Виконано ✓"}
-                      </span>
-                      <button
-                        type="button"
-                        className={styles.receiptBtn}
-                        title="Квитанція замовлення"
-                        onClick={() =>
-                          alert(
-                            `Квитанція #${bk.id}\nПослуга: ${
-                              bk.data.serviceName || "Майстер"
-                            }\nТелефон: +380 ${bk.data.phone}\nСтатус: ${bk.status}`
-                          )
-                        }
-                        aria-label={`Квитанція замовлення ${bk.id}`}
-                      >
-                        <span className="material-symbols-outlined" style={{ fontSize: "16px" }}>
-                          receipt
+                  return (
+                    <div key={bk.id} className={styles.orderItem}>
+                      <div className={styles.orderItemLeft}>
+                        <div className={styles.orderIcon}>
+                          <span className="material-symbols-outlined" style={{ fontSize: "20px" }}>
+                            handyman
+                          </span>
+                        </div>
+                        <div>
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: "8px",
+                              flexWrap: "wrap",
+                            }}
+                          >
+                            <span className={styles.orderTitle}>
+                              {bk.data.serviceName || getCategoryLabel(categoryKey)}
+                            </span>
+                            {categoryKey && (
+                              <Badge variant="neutral">{getCategoryLabel(categoryKey)}</Badge>
+                            )}
+                          </div>
+                          <div className={styles.orderMeta}>
+                            №{bk.id} •{" "}
+                            {bk.data.date || new Date(bk.createdAt).toLocaleDateString("uk-UA")}
+                            {bk.data.timeSlot ? ` (${bk.data.timeSlot})` : ""}
+                          </div>
+                          <div className={styles.orderDetailsBlock}>
+                            {bk.data.address && (
+                              <span>
+                                <strong>Адреса:</strong> {bk.data.address}
+                              </span>
+                            )}
+                            {bk.data.description && (
+                              <span>
+                                <strong>Опис:</strong> {bk.data.description}
+                              </span>
+                            )}
+                            {isMaster && (
+                              <span>
+                                <strong>Клієнт:</strong> {bk.data.clientName || "Клієнт"} (
+                                {bk.data.phone})
+                              </span>
+                            )}
+                            {!isMaster && bk.masterName && (
+                              <span>
+                                <strong>Призначений майстер:</strong> {bk.masterName}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className={styles.orderItemRight}>
+                        <span
+                          className={`${styles.statusPill} ${
+                            bk.status === "pending" ? styles.statusPillPending : ""
+                          }`}
+                        >
+                          {isAcceptedByMe ? "Прийнято вами" : getStatusLabel(bk.status)}
                         </span>
-                      </button>
+
+                        {isMaster ? (
+                          bk.status === "pending" && (
+                            <button
+                              type="button"
+                              className={styles.acceptOrderBtn}
+                              disabled={acceptingId === bk.id}
+                              onClick={() => handleAcceptBooking(bk.id)}
+                            >
+                              <span
+                                className="material-symbols-outlined"
+                                style={{ fontSize: "15px" }}
+                              >
+                                check_circle
+                              </span>
+                              <span>{acceptingId === bk.id ? "Прийом..." : "Прийняти заявку"}</span>
+                            </button>
+                          )
+                        ) : (
+                          <button
+                            type="button"
+                            className={styles.receiptBtn}
+                            title="Квитанція замовлення"
+                            onClick={() =>
+                              alert(
+                                `Квитанція #${bk.id}\nПослуга: ${
+                                  bk.data.serviceName || "Майстер"
+                                }\nАдреса: ${bk.data.address || "—"}\nТелефон: ${bk.data.phone}\nСтатус: ${getStatusLabel(bk.status)}`
+                              )
+                            }
+                            aria-label={`Квитанція замовлення ${bk.id}`}
+                          >
+                            <span
+                              className="material-symbols-outlined"
+                              style={{ fontSize: "16px" }}
+                            >
+                              receipt
+                            </span>
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>
@@ -572,23 +922,38 @@ export const AuthPage: React.FC = () => {
 
   const [role, setRole] = useState<UserRole>("client");
   const [mode, setMode] = useState<AuthMode>("login");
-  const [identifier, setIdentifier] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
-  const [specialization, setSpecialization] = useState("plumbing");
+  const [specialization, setSpecialization] = useState<string>(SERVICE_CATEGORY_OPTIONS[0].value);
   const [experience, setExperience] = useState("3-5");
   const [hasTools, setHasTools] = useState(true);
   const [rememberMe, setRememberMe] = useState(false);
+
+  // Optional structured address during client registration
+  const [regCity, setRegCity] = useState("Ужгород");
+  const [regStreet, setRegStreet] = useState("");
+  const [regHouse, setRegHouse] = useState("");
+  const [regApartment, setRegApartment] = useState("");
+
+  const [localError, setLocalError] = useState<string | null>(null);
   const [guestSubmittedStatus, setGuestSubmittedStatus] = useState<string | null>(null);
 
   const handleGuestSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setLocalError(null);
     clearError();
+
+    const trimmedEmail = email.trim();
+    if (!isValidGmail(trimmedEmail)) {
+      setLocalError(GMAIL_ERROR_MESSAGE);
+      return;
+    }
 
     if (mode === "login") {
       const success = await login({
-        emailOrPhone: identifier,
+        emailOrPhone: trimmedEmail,
         password,
         role,
       });
@@ -601,30 +966,41 @@ export const AuthPage: React.FC = () => {
         );
       }
     } else {
-      const email = identifier.includes("@")
-        ? identifier
-        : `${identifier.replace(/\D/g, "") || "client"}@masterdim.ua`;
+      const hasAddress = regCity.trim() && regStreet.trim() && regHouse.trim();
+      const structuredAddress: StructuredAddress | undefined =
+        role === "client" && hasAddress
+          ? {
+              city: regCity.trim(),
+              street: regStreet.trim(),
+              house: regHouse.trim(),
+              ...(regApartment.trim() ? { apartment: regApartment.trim() } : {}),
+            }
+          : undefined;
 
       const success = await register({
         name: fullName,
-        email,
-        phone: phone || identifier,
+        email: trimmedEmail,
+        phone,
         password,
         role,
+        city: regCity.trim() || "Ужгород",
         specialization: role === "master" ? specialization : undefined,
         experience: role === "master" ? experience : undefined,
         hasTools: role === "master" ? hasTools : undefined,
+        structuredAddress,
       });
 
       if (success) {
         setGuestSubmittedStatus(
           role === "client"
             ? "Обліковий запис клієнта успішно створено!"
-            : "Заявку майстра надіслано на верифікацію. Менеджер зв’яжеться з вами!"
+            : "Заявку майстра надіслано! Кабінет майстра активовано."
         );
       }
     }
   };
+
+  const displayError = localError || authError;
 
   return (
     <MainLayout>
@@ -649,7 +1025,7 @@ export const AuthPage: React.FC = () => {
               <p className={styles.subtitle}>
                 {role === "client"
                   ? "Замовляйте послуги в 1 клік та контролюйте виконання робіт"
-                  : "Отримуйте замовлення біля вашого дому зі щоденними виплатами"}
+                  : "Отримуйте замовлення біля вашого дому за вашою спеціальністю"}
               </p>
             </div>
 
@@ -659,6 +1035,7 @@ export const AuthPage: React.FC = () => {
                 onClick={() => {
                   setRole("client");
                   setGuestSubmittedStatus(null);
+                  setLocalError(null);
                 }}
                 className={`${styles.roleBtn} ${role === "client" ? styles.roleBtnActive : ""}`}
               >
@@ -672,6 +1049,7 @@ export const AuthPage: React.FC = () => {
                 onClick={() => {
                   setRole("master");
                   setGuestSubmittedStatus(null);
+                  setLocalError(null);
                 }}
                 className={`${styles.roleBtn} ${role === "master" ? styles.roleBtnActive : ""}`}
               >
@@ -688,6 +1066,7 @@ export const AuthPage: React.FC = () => {
                 onClick={() => {
                   setMode("login");
                   setGuestSubmittedStatus(null);
+                  setLocalError(null);
                   clearError();
                 }}
                 className={`${styles.modeTabBtn} ${mode === "login" ? styles.modeTabBtnActive : ""}`}
@@ -699,6 +1078,7 @@ export const AuthPage: React.FC = () => {
                 onClick={() => {
                   setMode("register");
                   setGuestSubmittedStatus(null);
+                  setLocalError(null);
                   clearError();
                 }}
                 className={`${styles.modeTabBtn} ${
@@ -709,7 +1089,7 @@ export const AuthPage: React.FC = () => {
               </button>
             </div>
 
-            {authError && (
+            {displayError && (
               <div
                 style={{
                   backgroundColor: "#fef2f2",
@@ -722,11 +1102,12 @@ export const AuthPage: React.FC = () => {
                   alignItems: "center",
                   gap: "8px",
                 }}
+                role="alert"
               >
                 <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
                   error
                 </span>
-                <span>{authError}</span>
+                <span>{displayError}</span>
               </div>
             )}
 
@@ -739,19 +1120,19 @@ export const AuthPage: React.FC = () => {
               </div>
             )}
 
-            <form onSubmit={handleGuestSubmit} className={styles.form}>
+            <form onSubmit={handleGuestSubmit} className={styles.form} noValidate>
               {mode === "login" ? (
                 <>
                   <Input
-                    label="Телефон або Email"
-                    placeholder={
-                      role === "client"
-                        ? "050 123 45 67 або client@example.com"
-                        : "067 987 65 43 або master@example.com"
-                    }
+                    type="email"
+                    label="Електронна пошта (@gmail.com)"
+                    placeholder="example@gmail.com"
                     leftIcon="mail"
-                    value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value)}
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (localError) setLocalError(null);
+                    }}
                     required
                   />
                   <Input
@@ -789,18 +1170,22 @@ export const AuthPage: React.FC = () => {
                   />
                   <Input
                     label="Номер телефону"
-                    placeholder="+380 (__) ___-__-__"
+                    placeholder="+380 50 123 45 67"
                     leftIcon="call"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     required
                   />
                   <Input
-                    label="Електронна пошта (Email)"
-                    placeholder="ivan@example.com"
+                    type="email"
+                    label="Електронна пошта (@gmail.com)"
+                    placeholder="example@gmail.com"
                     leftIcon="mail"
-                    value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value)}
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (localError) setLocalError(null);
+                    }}
                     required
                   />
                   <Input
@@ -813,11 +1198,59 @@ export const AuthPage: React.FC = () => {
                     required
                   />
 
-                  {role === "master" && (
+                  {role === "client" ? (
+                    <div
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "10px",
+                        padding: "12px",
+                        borderRadius: "12px",
+                        backgroundColor: "var(--color-neutral-50)",
+                        border: "1px solid var(--border-default)",
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: "12px",
+                          fontWeight: 700,
+                          color: "var(--color-neutral-700)",
+                        }}
+                      >
+                        Адреса за замовчуванням (необов’язково)
+                      </span>
+                      <div className={styles.addressGridTwo}>
+                        <Input
+                          label="Місто"
+                          placeholder="Ужгород"
+                          value={regCity}
+                          onChange={(e) => setRegCity(e.target.value)}
+                        />
+                        <Input
+                          label="Вулиця"
+                          placeholder="Собранецька"
+                          value={regStreet}
+                          onChange={(e) => setRegStreet(e.target.value)}
+                        />
+                        <Input
+                          label="Будинок"
+                          placeholder="14"
+                          value={regHouse}
+                          onChange={(e) => setRegHouse(e.target.value)}
+                        />
+                        <Input
+                          label="Квартира"
+                          placeholder="25"
+                          value={regApartment}
+                          onChange={(e) => setRegApartment(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                  ) : (
                     <>
                       <Select
-                        label="Основна спеціалізація"
-                        options={SPECIALIZATION_OPTIONS}
+                        label="Спеціальність / профіль робіт"
+                        options={[...SERVICE_CATEGORY_OPTIONS]}
                         value={specialization}
                         onChange={(e) => setSpecialization(e.target.value)}
                       />
@@ -844,8 +1277,8 @@ export const AuthPage: React.FC = () => {
                 <span className={`material-symbols-outlined ${styles.noteIcon}`}>info</span>
                 <span>
                   {role === "client"
-                    ? "Швидка верифікація через SMS або месенджер. Дані захищені."
-                    : "Для майстрів діє програма страхування та безкоштовного брендованого спецодягу."}
+                    ? "Підтримуються адреси @gmail.com. Ваші замовлення доступні лише у вашому кабінеті."
+                    : "Після входу ви зможете переглядати заявки клієнтів за вашою спеціальністю та приймати їх у роботу."}
                 </span>
               </div>
 
@@ -858,7 +1291,7 @@ export const AuthPage: React.FC = () => {
                       : "Увійти як майстер"
                     : role === "client"
                       ? "Зареєструватися як клієнт"
-                      : "Подати заявку майстра"}
+                      : "Зареєструватися як майстер"}
               </Button>
             </form>
           </div>

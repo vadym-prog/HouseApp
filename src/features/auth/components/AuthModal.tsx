@@ -3,7 +3,10 @@ import { useAuth } from "../hooks/useAuth";
 import type { UserRole } from "../types";
 import { Button } from "../../../components/ui/Button";
 import { Input } from "../../../components/ui/Input";
+import { Select } from "../../../components/ui/Select";
 import { Badge } from "../../../components/ui/Badge";
+import { SERVICE_CATEGORY_OPTIONS } from "../../services/data/categories";
+import { isValidGmail, GMAIL_ERROR_MESSAGE } from "../../../utils/validation";
 import styles from "./AuthModal.module.css";
 
 export const AuthModal: React.FC = () => {
@@ -22,40 +25,51 @@ export const AuthModal: React.FC = () => {
   const [role, setRole] = useState<UserRole>("client");
 
   // Form states
-  const [emailOrPhone, setEmailOrPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [specialization, setSpecialization] = useState("Сантехніка та електрика");
+  const [specialization, setSpecialization] = useState<string>(SERVICE_CATEGORY_OPTIONS[0].value);
+  const [localError, setLocalError] = useState<string | null>(null);
 
   if (!isAuthModalOpen) return null;
 
   const handleTabChange = (newMode: "login" | "register") => {
     openAuthModal(newMode);
+    setLocalError(null);
     clearError();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setLocalError(null);
+    clearError();
+
+    const trimmedEmail = email.trim();
+    if (!isValidGmail(trimmedEmail)) {
+      setLocalError(GMAIL_ERROR_MESSAGE);
+      return;
+    }
+
     if (authModalMode === "login") {
       await login({
-        emailOrPhone,
+        emailOrPhone: trimmedEmail,
         password,
         role,
       });
     } else {
       await register({
         name,
-        email: emailOrPhone.includes("@")
-          ? emailOrPhone
-          : `${emailOrPhone.replace(/\D/g, "")}@masterdim.ua`,
-        phone: phone || emailOrPhone,
+        email: trimmedEmail,
+        phone,
         password,
         role,
         specialization: role === "master" ? specialization : undefined,
       });
     }
   };
+
+  const displayError = localError || error;
 
   return (
     <div
@@ -87,8 +101,8 @@ export const AuthModal: React.FC = () => {
           </h2>
           <p className={styles.subtitle}>
             {authModalMode === "login"
-              ? "Увійдіть, щоб замовляти майстрів або керувати замовленнями"
-              : "Створіть кабінет для швидкого оформлення послуг"}
+              ? "Увійдіть за допомогою вашої пошти @gmail.com"
+              : "Створіть кабінет клієнта або майстра"}
           </p>
         </div>
 
@@ -134,16 +148,16 @@ export const AuthModal: React.FC = () => {
           </button>
         </div>
 
-        {error && (
+        {displayError && (
           <div className={styles.errorBanner} role="alert">
             <span className="material-symbols-outlined" style={{ fontSize: "18px" }}>
               error
             </span>
-            <span>{error}</span>
+            <span>{displayError}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className={styles.form}>
+        <form onSubmit={handleSubmit} className={styles.form} noValidate>
           {authModalMode === "register" && (
             <>
               <Input
@@ -163,10 +177,9 @@ export const AuthModal: React.FC = () => {
                 required
               />
               {role === "master" && (
-                <Input
-                  label="Основна спеціалізація"
-                  placeholder="Сантехніка, електрика, збирання меблів"
-                  leftIcon="build"
+                <Select
+                  label="Основна спеціальність"
+                  options={[...SERVICE_CATEGORY_OPTIONS]}
                   value={specialization}
                   onChange={(e) => setSpecialization(e.target.value)}
                 />
@@ -175,13 +188,15 @@ export const AuthModal: React.FC = () => {
           )}
 
           <Input
-            label={authModalMode === "login" ? "Email або телефон" : "Електронна пошта (Email)"}
-            placeholder={
-              authModalMode === "login" ? "user@example.com або +380..." : "alex@example.com"
-            }
+            label="Електронна пошта (@gmail.com)"
+            type="email"
+            placeholder="example@gmail.com"
             leftIcon="mail"
-            value={emailOrPhone}
-            onChange={(e) => setEmailOrPhone(e.target.value)}
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (localError) setLocalError(null);
+            }}
             required
           />
 

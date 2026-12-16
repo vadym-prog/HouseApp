@@ -2,18 +2,119 @@
   {
     "id": "usr_demo_1001",
     "name": "Олександр Коваль",
-    "email": "client@masterdim.ua",
+    "email": "client.koval@gmail.com",
     "phone": "+380 67 123 45 67",
-    "passwordHash": "$2a$10$wN9aB3VvG79F.0pG2O9luef1u8O0K9E2jRzE7m3h6N8fK4w4kI0kG",
+    "passwordHash": "$2a$10$4mZC3kxtBfgz8HhyLOON7uGkTqPAAbicIEdWnPMxibfpoestkk2bm",
     "role": "client",
-    "city": "Київ",
+    "city": "Ужгород",
     "specialization": null,
     "experience": null,
+    "structuredAddress": {
+      "city": "Ужгород",
+      "street": "Собранецька",
+      "house": "14",
+      "apartment": "25"
+    },
+    "structuredAddresses": [
+      {
+        "city": "Ужгород",
+        "street": "Собранецька",
+        "house": "14",
+        "apartment": "25"
+      },
+      {
+        "city": "Київ",
+        "street": "Садова",
+        "house": "14",
+        "apartment": ""
+      }
+    ],
+    "formattedAddress": "м. Ужгород, вул. Собранецька, буд. 14, кв. 25",
     "addresses": [
-      "вул. Садова, 14",
-      "вул. Хрещатик, 24, кв. 12"
+      "м. Ужгород, вул. Собранецька, буд. 14, кв. 25",
+      "м. Київ, вул. Садова, буд. 14"
     ],
     "avatarUrl": null,
     "createdAt": "2026-04-10T10:00:00.000Z"
+  },
+  {
+    "id": "usr_master_2001",
+    "name": "Іван Петренко",
+    "email": "master.plumbing@gmail.com",
+    "phone": "+380 50 777 11 22",
+    "passwordHash": "$2a$10$4mZC3kxtBfgz8HhyLOON7uGkTqPAAbicIEdWnPMxibfpoestkk2bm",
+    "role": "master",
+    "city": "Ужгород",
+    "specialization": "plumbing",
+    "experience": "5+",
+    "structuredAddress": null,
+    "structuredAddresses": [],
+    "formattedAddress": "",
+    "addresses": [],
+    "avatarUrl": null,
+    "createdAt": "2026-03-15T08:30:00.000Z"
+  },
+  {
+    "id": "usr_master_2002",
+    "name": "Василь Мельник",
+    "email": "master.lawn@gmail.com",
+    "phone": "+380 67 888 33 44",
+    "passwordHash": "$2a$10$4mZC3kxtBfgz8HhyLOON7uGkTqPAAbicIEdWnPMxibfpoestkk2bm",
+    "role": "master",
+    "city": "Київ",
+    "specialization": "lawn",
+    "experience": "3-5",
+    "structuredAddress": null,
+    "structuredAddresses": [],
+    "formattedAddress": "",
+    "addresses": [],
+    "avatarUrl": null,
+    "createdAt": "2026-03-20T09:15:00.000Z"
+  },
+  {
+    "id": "usr_1796846113847_6jmye",
+    "name": "Іван Іванович",
+    "email": "example@gmail.com",
+    "phone": "+380 50 102 69 05",
+    "passwordHash": "$2a$10$y3c5D/ZSpwkCU5ogt6ZAb.eftMkP8qbmxrjN9cFaZPtMDTDuF2D16",
+    "role": "master",
+    "city": "Ужгород",
+    "specialization": "electric",
+    "experience": "1-3",
+    "structuredAddress": null,
+    "structuredAddresses": [],
+    "formattedAddress": "",
+    "addresses": [],
+    "avatarUrl": null,
+    "createdAt": "2026-12-09T19:55:13.847Z"
+  },
+  {
+    "id": "usr_1796846253523_otrvt",
+    "name": "Іван Тест",
+    "email": "exampl@gmail.com",
+    "phone": "+380 50 102 69 00",
+    "passwordHash": "$2a$10$TgB5gCvqj3gkXTMhydEqh.BSrQ8/JH7MIH7ILoNI9xE.0F2V9tExy",
+    "role": "client",
+    "city": "Ужгород",
+    "specialization": null,
+    "experience": null,
+    "structuredAddress": {
+      "city": "Ужгород",
+      "street": "Українська",
+      "house": "15"
+    },
+    "structuredAddresses": [
+      {
+        "city": "Ужгород",
+        "street": "Українська",
+        "house": "15"
+      }
+    ],
+    "formattedAddress": "м. Ужгород, вул. Українська, буд. 15",
+    "addresses": [
+      "м. Ужгород, вул. Українська, буд. 15"
+    ],
+    "avatarUrl": null,
+    "createdAt": "2026-12-09T19:57:33.524Z"
   }
 ]

@@ -1,3 +1,5 @@
+import type { StructuredAddress } from "../../utils/validation";
+
 export type UserRole = "client" | "master";
 
 export interface User {
@@ -7,9 +9,12 @@ export interface User {
   phone?: string;
   role: UserRole;
   city?: string;
-  avatarUrl?: string;
-  specialization?: string;
-  experience?: string;
+  avatarUrl?: string | null;
+  specialization?: string | null;
+  experience?: string | null;
+  structuredAddress?: StructuredAddress | null;
+  structuredAddresses?: StructuredAddress[];
+  formattedAddress?: string;
   addresses?: string[];
   createdAt?: string;
 }
@@ -30,6 +35,8 @@ export interface RegisterData {
   specialization?: string;
   experience?: string;
   hasTools?: boolean;
+  structuredAddress?: StructuredAddress;
+  structuredAddresses?: StructuredAddress[];
   addresses?: string[];
 }
 
