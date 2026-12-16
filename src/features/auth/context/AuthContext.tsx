@@ -9,6 +9,7 @@ import {
   getAuthHeaders,
   STORAGE_KEYS,
 } from "../../../config/api";
+import { isValidGmail, GMAIL_ERROR_MESSAGE, formatAddress } from "../../../utils/validation";
 import { AuthContext } from "./authContextDef";
 import type { User, LoginCredentials, RegisterData, AuthResponse, AuthContextType } from "../types";
 
@@ -97,12 +98,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsLoading(true);
     setError(null);
 
-    // Validation
-    if (!credentials.emailOrPhone.trim()) {
-      setError("Введіть email або номер телефону");
+    const normalizedEmail = (credentials.emailOrPhone || "").trim().toLowerCase();
+    if (!isValidGmail(normalizedEmail)) {
+      setError(GMAIL_ERROR_MESSAGE);
       setIsLoading(false);
       return false;
     }
+
     if (!credentials.password || credentials.password.length < 4) {
       setError("Пароль повинен містити щонайменше 4 символи");
       setIsLoading(false);
@@ -113,7 +115,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const response = await fetch(`${API_BASE_URL}/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(credentials),
+        body: JSON.stringify({
+          email: normalizedEmail,
+          emailOrPhone: normalizedEmail,
+          password: credentials.password,
+          role: credentials.role,
+        }),
       });
 
       if (!response.ok) {
@@ -129,34 +136,35 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsAuthModalOpen(false);
       return true;
     } catch (err: unknown) {
-      // Fallback for offline mode / before backend lab
+      // If backend responded with an explicit error (400/401), show it instead of silently bypassing
+      if (
+        err instanceof Error &&
+        !err.message.includes("Failed to fetch") &&
+        !err.message.includes("NetworkError")
+      ) {
+        setError(err.message);
+        return false;
+      }
+
+      // Fallback for offline mode when backend server is not running
       console.info(
         "Backend /api/auth/login unavailable. Falling back to local offline authentication.",
         err
       );
 
-      // Check if user was registered previously in localStorage
       const storedUsers = getStoredRegisteredUsers();
-      const existing = storedUsers.find(
-        (u) =>
-          u.email.toLowerCase() === credentials.emailOrPhone.toLowerCase() ||
-          (u.phone && u.phone.includes(credentials.emailOrPhone))
-      );
+      const existing = storedUsers.find((u) => u.email.toLowerCase() === normalizedEmail);
 
       const targetUser: User = existing || {
         id: `usr_${Date.now()}`,
-        name: credentials.emailOrPhone.includes("@")
-          ? credentials.emailOrPhone.split("@")[0]
-          : "Олександр Коваль",
-        email: credentials.emailOrPhone.includes("@")
-          ? credentials.emailOrPhone
-          : "user@masterdim.ua",
-        phone: credentials.emailOrPhone.includes("@")
-          ? "+380 67 123 45 67"
-          : credentials.emailOrPhone,
+        name: normalizedEmail.split("@")[0],
+        email: normalizedEmail,
+        phone: "+380 67 123 45 67",
         role: credentials.role || "client",
-        city: "Київ",
-        addresses: ["вул. Садова, 14"],
+        city: "Ужгород",
+        specialization: credentials.role === "master" ? "plumbing" : null,
+        structuredAddresses: [],
+        addresses: [],
       };
 
       const mockToken = `mock_token_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
@@ -176,24 +184,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsLoading(true);
     setError(null);
 
-    // Validation
     if (!data.name.trim() || data.name.trim().length < 2) {
       setError("Ім’я повинно містити щонайменше 2 символи");
       setIsLoading(false);
       return false;
     }
-    if (!data.email.trim() || !data.email.includes("@")) {
-      setError("Введіть коректну електронну адресу");
+
+    const normalizedEmail = (data.email || "").trim().toLowerCase();
+    if (!isValidGmail(normalizedEmail)) {
+      setError(GMAIL_ERROR_MESSAGE);
       setIsLoading(false);
       return false;
     }
+
     if (!data.phone.trim() || data.phone.replace(/\D/g, "").length < 9) {
       setError("Введіть коректний номер телефону (від 9 цифр)");
       setIsLoading(false);
       return false;
     }
+
     if (!data.password || data.password.length < 6) {
       setError("Пароль для реєстрації повинен містити не менше 6 символів");
+      setIsLoading(false);
+      return false;
+    }
+
+    if (data.role === "master" && !data.specialization) {
+      setError("Оберіть вашу спеціальність / профіль робіт");
       setIsLoading(false);
       return false;
     }
@@ -202,7 +219,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const response = await fetch(`${API_BASE_URL}/auth/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
+        body: JSON.stringify({
+          ...data,
+          email: normalizedEmail,
+        }),
       });
 
       if (!response.ok) {
@@ -219,21 +239,37 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsAuthModalOpen(false);
       return true;
     } catch (err: unknown) {
+      if (
+        err instanceof Error &&
+        !err.message.includes("Failed to fetch") &&
+        !err.message.includes("NetworkError")
+      ) {
+        setError(err.message);
+        return false;
+      }
+
       console.info(
         "Backend /api/auth/register unavailable. Registering user locally in localStorage.",
         err
       );
 
+      const structuredAddresses =
+        data.role === "client" && data.structuredAddress ? [data.structuredAddress] : [];
+      const formattedAddresses = structuredAddresses.map((a) => formatAddress(a)).filter(Boolean);
+
       const newUser: User = {
         id: `usr_${Date.now()}`,
         name: data.name.trim(),
-        email: data.email.trim().toLowerCase(),
+        email: normalizedEmail,
         phone: data.phone.trim(),
         role: data.role,
-        city: data.city || "Київ",
-        specialization: data.specialization,
-        experience: data.experience,
-        addresses: data.addresses || ["вул. Садова, 14"],
+        city: data.structuredAddress?.city || data.city || "Ужгород",
+        specialization: data.role === "master" ? data.specialization || "plumbing" : null,
+        experience: data.role === "master" ? data.experience || "1-3" : null,
+        structuredAddress: data.role === "client" ? data.structuredAddress || null : null,
+        structuredAddresses,
+        formattedAddress: formattedAddresses[0] || "",
+        addresses: formattedAddresses,
       };
 
       const mockToken = `mock_token_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
@@ -255,6 +291,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setIsLoading(true);
       setError(null);
 
+      if (data.email !== undefined && !isValidGmail(data.email)) {
+        setError(GMAIL_ERROR_MESSAGE);
+        setIsLoading(false);
+        return false;
+      }
+
       try {
         const response = await fetch(`${API_BASE_URL}/users/profile`, {
           method: "PUT",
@@ -274,6 +316,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         saveStoredRegisteredUser(updatedUser);
         return true;
       } catch (err: unknown) {
+        if (
+          err instanceof Error &&
+          !err.message.includes("Failed to fetch") &&
+          !err.message.includes("NetworkError")
+        ) {
+          setError(err.message);
+          return false;
+        }
+
         console.info(
           "Backend /api/users/profile unavailable. Updating profile locally in localStorage.",
           err

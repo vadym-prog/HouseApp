@@ -2,6 +2,7 @@ import express from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { readData, writeData } from '../utils/storage.js';
+import { isValidGmail, GMAIL_ERROR_MESSAGE, formatAddress } from '../utils/validation.js';
 import { authMiddleware, JWT_SECRET } from '../middleware/auth.js';
 
 const router = express.Router();
@@ -16,22 +17,42 @@ function sanitizeUser(user) {
  */
 router.post('/register', async (req, res) => {
   try {
-    const { name, email, phone, password, role, city, specialization, experience, addresses, avatarUrl } = req.body;
+    const {
+      name,
+      email,
+      phone,
+      password,
+      role,
+      city,
+      specialization,
+      experience,
+      structuredAddress,
+      structuredAddresses,
+      addresses,
+      avatarUrl,
+    } = req.body;
 
     if (!name || name.trim().length < 2) {
       return res.status(400).json({ message: "Ім'я повинно містити щонайменше 2 символи" });
     }
-    if (!email || !email.includes('@')) {
-      return res.status(400).json({ message: 'Введіть коректну електронну пошту' });
+
+    const trimmedEmail = (email || '').trim().toLowerCase();
+    if (!isValidGmail(trimmedEmail)) {
+      return res.status(400).json({ message: GMAIL_ERROR_MESSAGE });
     }
+
     if (!password || password.length < 6) {
       return res.status(400).json({ message: 'Пароль повинен містити не менше 6 символів' });
     }
 
-    const users = await readData('users.json', []);
-    const normalizedEmail = email.trim().toLowerCase();
+    const userRole = role === 'master' ? 'master' : 'client';
+    if (userRole === 'master' && !specialization) {
+      return res.status(400).json({ message: 'Оберіть вашу спеціальність / профіль робіт' });
+    }
 
-    const existingUser = users.find((u) => u.email.toLowerCase() === normalizedEmail);
+    const users = await readData('users.json', []);
+
+    const existingUser = users.find((u) => u.email.toLowerCase() === trimmedEmail);
     if (existingUser) {
       return res.status(409).json({ message: 'Користувач із такою електронною поштою вже існує' });
     }
@@ -39,17 +60,45 @@ router.post('/register', async (req, res) => {
     const passwordHash = await bcrypt.hash(password, 10);
     const userId = `usr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
 
+    let userStructuredAddresses = [];
+    let userAddresses = [];
+    let primaryStructured = null;
+    let formattedAddress = '';
+
+    if (userRole === 'client') {
+      if (Array.isArray(structuredAddresses) && structuredAddresses.length > 0) {
+        userStructuredAddresses = structuredAddresses;
+        primaryStructured = structuredAddresses[0];
+        userAddresses = structuredAddresses.map((a) => formatAddress(a)).filter(Boolean);
+        formattedAddress = userAddresses[0] || '';
+      } else if (structuredAddress && (structuredAddress.street || structuredAddress.city)) {
+        primaryStructured = structuredAddress;
+        userStructuredAddresses = [structuredAddress];
+        formattedAddress = formatAddress(structuredAddress);
+        userAddresses = formattedAddress ? [formattedAddress] : [];
+      } else if (Array.isArray(addresses) && addresses.length > 0) {
+        userAddresses = addresses;
+        formattedAddress = addresses[0];
+      }
+    }
+
+    const resolvedCity =
+      primaryStructured?.city?.trim() || city?.trim() || 'Ужгород';
+
     const newUser = {
       id: userId,
       name: name.trim(),
-      email: normalizedEmail,
+      email: trimmedEmail,
       phone: phone?.trim() || '',
       passwordHash,
-      role: role === 'master' ? 'master' : 'client',
-      city: city?.trim() || 'Київ',
-      specialization: specialization || null,
-      experience: experience || null,
-      addresses: addresses && Array.isArray(addresses) ? addresses : ['вул. Садова, 14'],
+      role: userRole,
+      city: resolvedCity,
+      specialization: userRole === 'master' ? specialization : null,
+      experience: userRole === 'master' ? experience || '1-3' : null,
+      structuredAddress: userRole === 'client' ? primaryStructured : null,
+      structuredAddresses: userRole === 'client' ? userStructuredAddresses : [],
+      formattedAddress: userRole === 'client' ? formattedAddress : '',
+      addresses: userRole === 'client' ? userAddresses : [],
       avatarUrl: avatarUrl || null,
       createdAt: new Date().toISOString(),
     };
@@ -79,23 +128,22 @@ router.post('/register', async (req, res) => {
  */
 router.post('/login', async (req, res) => {
   try {
-    const { emailOrPhone, password } = req.body;
+    const rawEmail = (req.body.email || req.body.emailOrPhone || '').trim().toLowerCase();
+    const { password } = req.body;
 
-    if (!emailOrPhone || !password) {
-      return res.status(400).json({ message: 'Введіть email/телефон та пароль' });
+    if (!isValidGmail(rawEmail)) {
+      return res.status(400).json({ message: GMAIL_ERROR_MESSAGE });
+    }
+
+    if (!password) {
+      return res.status(400).json({ message: 'Введіть пароль' });
     }
 
     const users = await readData('users.json', []);
-    const identifier = emailOrPhone.trim().toLowerCase();
-
-    const user = users.find(
-      (u) =>
-        u.email.toLowerCase() === identifier ||
-        (u.phone && u.phone.replace(/\D/g, '') === identifier.replace(/\D/g, ''))
-    );
+    const user = users.find((u) => u.email.toLowerCase() === rawEmail);
 
     if (!user) {
-      return res.status(401).json({ message: 'Користувача не знайдено або невірні дані входу' });
+      return res.status(401).json({ message: 'Користувача з такою поштою не знайдено' });
     }
 
     const isMatch = await bcrypt.compare(password, user.passwordHash);
