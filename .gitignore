@@ -28,3 +28,5 @@ cypress/videos
 cypress/screenshots
 coverage
 .eslintcache
+.vercel
+.env*
