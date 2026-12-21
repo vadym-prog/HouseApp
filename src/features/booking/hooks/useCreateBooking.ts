@@ -1,5 +1,6 @@
 import { useState, useCallback } from "react";
-import { API_BASE_URL, getAuthHeaders, saveStoredBooking } from "../../../config/api";
+import { API_BASE_URL, getAuthHeaders, getUser, saveStoredBooking } from "../../../config/api";
+import { formatAddress, type StructuredAddress } from "../../../utils/validation";
 
 export interface BookingData {
   clientName?: string;
@@ -10,14 +11,21 @@ export interface BookingData {
   date?: string;
   timeSlot?: string;
   address?: string;
+  structuredAddress?: StructuredAddress | null;
   description?: string;
   contactMethod?: "phone" | "telegram" | "viber";
 }
 
 export interface BookingResponse {
   id: string;
-  status: "pending" | "confirmed" | "completed" | "cancelled";
+  userId?: string | null;
+  masterId?: string | null;
+  masterName?: string | null;
+  category?: string;
+  specialty?: string;
+  status: "pending" | "in_progress" | "confirmed" | "completed" | "cancelled";
   createdAt: string;
+  acceptedAt?: string;
   data: BookingData;
   message?: string;
 }
@@ -87,11 +95,20 @@ export const useCreateBooking = (): UseCreateBookingReturn => {
     setError(null);
     setIsSuccess(false);
 
+    const formattedAddr = data.structuredAddress
+      ? formatAddress(data.structuredAddress)
+      : data.address?.trim() || "";
+
+    const payload: BookingData = {
+      ...data,
+      address: formattedAddr || data.address,
+    };
+
     try {
       const response = await fetch(`${API_BASE_URL}/bookings`, {
         method: "POST",
         headers: getAuthHeaders(),
-        body: JSON.stringify(data),
+        body: JSON.stringify(payload),
       });
 
       if (!response.ok) {
@@ -110,13 +127,23 @@ export const useCreateBooking = (): UseCreateBookingReturn => {
         err
       );
 
+      const activeUser = getUser<{ id?: string; name?: string }>();
+      const bookingCategory = payload.category || "repair";
+
       const fallbackBooking: BookingResponse = {
         id: `bk_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
+        userId: activeUser?.id || null,
+        masterId: null,
+        masterName: null,
+        category: bookingCategory,
+        specialty: bookingCategory,
         status: "pending",
         createdAt: new Date().toISOString(),
         data: {
-          ...data,
-          date: data.date || new Date().toISOString().split("T")[0],
+          ...payload,
+          clientName: payload.clientName || activeUser?.name || "Клієнт",
+          address: formattedAddr || "Узгоджується з диспетчером",
+          date: payload.date || new Date().toISOString().split("T")[0],
         },
         message: "Заявку успішно прийнято (локальний режим)",
       };

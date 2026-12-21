@@ -4,6 +4,8 @@ import { MainLayout } from "../layouts/MainLayout";
 import { MOCK_SERVICES } from "../features/services/data/mockServices";
 import { useServices } from "../features/services/hooks/useServices";
 import { useCreateBooking } from "../features/booking/hooks/useCreateBooking";
+import { useAuth } from "../features/auth/hooks/useAuth";
+import { formatAddress } from "../utils/validation";
 import { Button } from "../components/ui/Button";
 import { Input } from "../components/ui/Input";
 import { Select } from "../components/ui/Select";
@@ -51,24 +53,38 @@ export const BookingPage: React.FC = () => {
       return MOCK_SERVICES[0].id;
     })();
 
+  const { user } = useAuth();
+  const savedAddr = user?.structuredAddress || user?.structuredAddresses?.[0];
+
   const [overrideServiceId, setOverrideServiceId] = useState<string | null>(null);
   const selectedServiceId = overrideServiceId ?? resolvedInitialServiceId;
 
   const passedPhone = searchParams.get("phone") || locationState?.phone || "";
   const [enteredPhone, setEnteredPhone] = useState<string | null>(null);
-  const phone = enteredPhone !== null ? enteredPhone : passedPhone;
+  const phone = enteredPhone !== null ? enteredPhone : passedPhone || user?.phone || "";
 
   const [selectedDate, setSelectedDate] = useState(() => {
     const today = new Date();
     return today.toISOString().split("T")[0];
   });
   const [selectedTimeSlot, setSelectedTimeSlot] = useState(TIME_SLOTS[0]);
-  const [address, setAddress] = useState("");
+  const [addrCity, setAddrCity] = useState(savedAddr?.city || user?.city || "Ужгород");
+  const [addrStreet, setAddrStreet] = useState(savedAddr?.street || "");
+  const [addrHouse, setAddrHouse] = useState(savedAddr?.house || "");
+  const [addrApartment, setAddrApartment] = useState(savedAddr?.apartment || "");
   const [workDescription, setWorkDescription] = useState("");
-  const [clientName, setClientName] = useState("");
+  const [clientName, setClientName] = useState(user?.name || "");
   const [phoneError, setPhoneError] = useState("");
   const [contactMethod, setContactMethod] = useState<"phone" | "telegram" | "viber">("phone");
   const [isSubmitted, setIsSubmitted] = useState(false);
+
+  const structuredAddress = {
+    city: addrCity,
+    street: addrStreet,
+    house: addrHouse,
+    apartment: addrApartment,
+  };
+  const formattedAddressPreview = formatAddress(structuredAddress);
 
   const { services } = useServices();
   const availableServices = services.length > 0 ? services : MOCK_SERVICES;
@@ -103,9 +119,11 @@ export const BookingPage: React.FC = () => {
       phone,
       serviceId: selectedServiceId,
       serviceName: currentService.title,
+      category: currentService.category,
       date: selectedDate,
       timeSlot: selectedTimeSlot,
-      address,
+      address: formattedAddressPreview,
+      structuredAddress,
       description: workDescription,
       contactMethod,
     });
@@ -117,10 +135,13 @@ export const BookingPage: React.FC = () => {
     setIsSubmitted(false);
     resetState();
     setOverrideServiceId(null);
-    setAddress("");
+    setAddrCity(savedAddr?.city || user?.city || "Ужгород");
+    setAddrStreet(savedAddr?.street || "");
+    setAddrHouse(savedAddr?.house || "");
+    setAddrApartment(savedAddr?.apartment || "");
     setWorkDescription("");
     setEnteredPhone("");
-    setClientName("");
+    setClientName(user?.name || "");
   };
 
   return (
@@ -174,7 +195,7 @@ export const BookingPage: React.FC = () => {
                 <strong>Дата та час:</strong> {selectedDate}, {selectedTimeSlot}
               </div>
               <div>
-                <strong>Адреса:</strong> {address || "Узгоджується з диспетчером"}
+                <strong>Адреса:</strong> {formattedAddressPreview || "Узгоджується з диспетчером"}
               </div>
               <div>
                 <strong>Контактний телефон:</strong> +380 {phone} ({clientName || "Клієнт"})
@@ -264,14 +285,57 @@ export const BookingPage: React.FC = () => {
                   <h3 className={styles.stepTitle}>Адреса та опис проблеми</h3>
                 </div>
 
-                <Input
-                  label="Адреса виклику"
-                  placeholder="Вулиця, номер будинку, квартира (наприклад: вул. Головна, 24, кв. 12)"
-                  leftIcon="location_on"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  required
-                />
+                <div className={styles.rowTwo}>
+                  <Input
+                    label="Місто / Населений пункт"
+                    placeholder="Ужгород"
+                    leftIcon="location_city"
+                    value={addrCity}
+                    onChange={(e) => setAddrCity(e.target.value)}
+                    required
+                  />
+                  <Input
+                    label="Вулиця"
+                    placeholder="Собранецька"
+                    leftIcon="signpost"
+                    value={addrStreet}
+                    onChange={(e) => setAddrStreet(e.target.value)}
+                    required
+                  />
+                </div>
+
+                <div className={styles.rowTwo}>
+                  <Input
+                    label="Будинок"
+                    placeholder="14"
+                    leftIcon="home"
+                    value={addrHouse}
+                    onChange={(e) => setAddrHouse(e.target.value)}
+                    required
+                  />
+                  <Input
+                    label="Квартира / Під’їзд (необов’язково)"
+                    placeholder="25 (або залиште порожнім)"
+                    leftIcon="apartment"
+                    value={addrApartment}
+                    onChange={(e) => setAddrApartment(e.target.value)}
+                  />
+                </div>
+
+                {formattedAddressPreview && (
+                  <div
+                    style={{
+                      fontSize: "12px",
+                      color: "var(--color-neutral-600)",
+                      backgroundColor: "var(--color-neutral-50)",
+                      padding: "8px 12px",
+                      borderRadius: "8px",
+                      border: "1px solid var(--border-default)",
+                    }}
+                  >
+                    <strong>Відформатована адреса:</strong> {formattedAddressPreview}
+                  </div>
+                )}
 
                 <div className={styles.textareaContainer}>
                   <label htmlFor="work-desc" className={styles.textareaLabel}>
