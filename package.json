@@ -18,6 +18,8 @@
     "test:coverage": "vitest run --coverage",
     "test:component": "cypress run --component",
     "test:e2e": "cypress run --e2e",
+    "e2e": "cypress run --e2e",
+    "e2e:open": "cypress open --e2e",
     "cypress:open": "cypress open"
   },
   "lint-staged": {
